@@ -1,0 +1,1542 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<title>金宝游戏 · 小丑牌</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;700;900&display=swap');
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --gold: #ffd700;
+  --gold-dim: #b8960c;
+  --red: #e84040;
+  --purple: #9333ea;
+  --green: #22c55e;
+  --blue: #3b82f6;
+  --bg: #080f1a;
+  --surface: rgba(255,255,255,0.04);
+  --border: rgba(255,215,0,0.15);
+  --text: #f0e6d3;
+  --muted: #8892a4;
+}
+
+body {
+  font-family: 'Noto Sans SC', -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 12px 10px calc(16px + env(safe-area-inset-bottom, 0px));
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+/* ── 粒子背景 ── */
+#canvas-bg {
+  position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: 0.35;
+}
+
+.container { max-width: 960px; margin: 0 auto; position: relative; z-index: 1; }
+
+/* ── 标题 ── */
+.game-title {
+  text-align: center;
+  margin: 4px 0 20px;
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: 4px;
+  color: var(--gold);
+  text-shadow: 0 0 30px rgba(255,215,0,0.5), 0 2px 0 rgba(0,0,0,0.8);
+  animation: titlePulse 3s ease-in-out infinite;
+}
+@keyframes titlePulse {
+  0%,100% { text-shadow: 0 0 30px rgba(255,215,0,0.5), 0 2px 0 rgba(0,0,0,0.8); }
+  50%      { text-shadow: 0 0 50px rgba(255,215,0,0.9), 0 2px 0 rgba(0,0,0,0.8); }
+}
+
+/* ── 统计栏 ── */
+.stats {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.stat-box {
+  text-align: center;
+  padding: 10px 18px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  min-width: 90px;
+  backdrop-filter: blur(6px);
+  transition: border-color 0.3s, transform 0.2s;
+}
+.stat-box:hover { border-color: rgba(255,215,0,0.4); transform: translateY(-2px); }
+.stat-label { font-size: 11px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
+.stat-value {
+  font-size: 22px; font-weight: 700; color: var(--gold); margin-top: 3px;
+  transition: transform 0.15s;
+}
+.stat-value.bump { animation: bump 0.3s ease; }
+@keyframes bump { 0%,100%{transform:scale(1)} 50%{transform:scale(1.3)} }
+
+/* ── 进度条区域 ── */
+.blind-bar {
+  background: rgba(0,0,0,0.4);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 18px;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  backdrop-filter: blur(6px);
+}
+.blind-info { min-width: 120px; }
+.blind-label { font-size: 11px; color: var(--muted); letter-spacing: 1px; }
+.blind-target { font-size: 22px; font-weight: 700; color: #f97316; }
+.progress-wrap { flex: 1; }
+.progress-label { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 5px; }
+.progress-bar-bg {
+  height: 16px; background: rgba(255,255,255,0.08);
+  border-radius: 8px; overflow: hidden; position: relative;
+}
+.progress-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #f97316 0%, #ef4444 60%, #ec4899 100%);
+  border-radius: 8px;
+  transition: width 0.6s cubic-bezier(0.4,0,0.2,1);
+  position: relative;
+  min-width: 0;
+}
+.progress-bar-fill::after {
+  content: '';
+  position: absolute;
+  top: 2px; left: 10%; right: 10%; height: 4px;
+  background: rgba(255,255,255,0.3);
+  border-radius: 2px;
+}
+.progress-glow {
+  position: absolute; right: 0; top: 50%;
+  transform: translate(50%, -50%);
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 8px 4px rgba(249,115,22,0.8);
+  pointer-events: none;
+}
+
+/* ── 得分预览行 ── */
+.score-row {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  background: rgba(0,0,0,0.35);
+  border: 1px solid rgba(255,255,255,0.07);
+  padding: 10px 20px; border-radius: 14px; margin-bottom: 12px;
+  font-size: 20px; font-weight: 700;
+  backdrop-filter: blur(6px);
+  animation: fadeSlideDown 0.3s ease;
+}
+@keyframes fadeSlideDown {
+  from { opacity:0; transform:translateY(-8px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+.score-chip {
+  background: linear-gradient(135deg, #3b1f6e, #5b2fa0);
+  color: #d8b4fe; padding: 6px 16px; border-radius: 20px;
+  border: 1px solid rgba(168,85,247,0.4);
+  box-shadow: 0 0 12px rgba(139,92,246,0.3);
+  transition: all 0.2s;
+}
+.mult-chip {
+  background: linear-gradient(135deg, #6e1f1f, #9b2424);
+  color: #fca5a5; padding: 6px 16px; border-radius: 20px;
+  border: 1px solid rgba(239,68,68,0.4);
+  box-shadow: 0 0 12px rgba(239,68,68,0.3);
+  transition: all 0.2s;
+}
+.total-chip {
+  background: linear-gradient(135deg, #14532d, #166534);
+  color: #86efac; padding: 6px 16px; border-radius: 20px;
+  border: 1px solid rgba(34,197,94,0.4);
+  box-shadow: 0 0 12px rgba(34,197,94,0.3);
+  transition: all 0.2s;
+}
+.eq { color: var(--muted); font-size: 18px; }
+
+/* ── 回合计数 ── */
+.turns-row {
+  display: flex; gap: 10px; justify-content: center; margin-bottom: 14px; flex-wrap: wrap;
+}
+.turn-chip {
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 30px; padding: 6px 18px; font-size: 13px;
+  display: flex; align-items: center; gap: 6px;
+}
+.turn-chip .pip {
+  display: inline-flex; gap: 3px; align-items: center;
+}
+.turn-pip {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--gold); box-shadow: 0 0 5px var(--gold);
+  transition: background 0.3s, box-shadow 0.3s;
+}
+.turn-pip.used { background: rgba(255,255,255,0.1); box-shadow: none; }
+.turn-label { color: var(--muted); font-size: 12px; }
+
+/* ── 主区域 ── */
+.game-area {
+  display: grid; grid-template-columns: 2fr 1fr; gap: 14px; margin-bottom: 14px;
+}
+
+.panel {
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.08);
+  padding: 14px; border-radius: 14px;
+  backdrop-filter: blur(4px);
+}
+.panel-title {
+  font-size: 13px; color: var(--muted); letter-spacing: 1px;
+  text-transform: uppercase; margin-bottom: 10px;
+  display: flex; align-items: center; gap: 8px;
+  border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 8px;
+}
+.hand-tag {
+  display: inline-block; padding: 2px 10px; border-radius: 12px;
+  font-size: 12px; text-transform: none; letter-spacing: 0;
+  background: rgba(255,215,0,0.15);
+  border: 1px solid rgba(255,215,0,0.3); color: var(--gold);
+  font-weight: 700;
+  transition: all 0.25s;
+}
+.hand-meta { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+
+/* ── 牌 ── */
+.cards {
+  display: flex; flex-wrap: wrap; gap: 8px;
+  min-height: 100px; align-items: flex-end;
+}
+.card {
+  width: 64px; height: 90px;
+  background: linear-gradient(160deg, #fdfaf4 0%, #f0ead8 100%);
+  border-radius: 8px; color: #111;
+  display: flex; flex-direction: column;
+  justify-content: space-between; align-items: center;
+  cursor: pointer;
+  transition: transform 0.18s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.18s;
+  position: relative;
+  box-shadow: 2px 4px 10px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.8);
+  padding: 5px;
+  user-select: none;
+  animation: cardDeal 0.35s cubic-bezier(0.34,1.56,0.64,1) both;
+}
+@keyframes cardDeal {
+  from { opacity:0; transform:translateY(30px) rotate(8deg) scale(0.8); }
+  to   { opacity:1; transform:translateY(0) rotate(0deg) scale(1); }
+}
+.card:hover { transform: translateY(-8px) scale(1.04); box-shadow: 2px 12px 20px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.8); }
+.card.selected {
+  transform: translateY(-18px) scale(1.06);
+  box-shadow: 0 0 18px rgba(255,215,0,0.8), 0 10px 20px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.8);
+  border: 2.5px solid var(--gold);
+}
+.card.leaving {
+  animation: cardLeave 0.35s ease forwards;
+}
+@keyframes cardLeave {
+  to { opacity:0; transform:translateY(-40px) scale(0.6) rotate(-10deg); }
+}
+.card.red .card-val, .card.red .card-suit-big, .card.red .card-corner-suit { color: #c0392b; }
+.card-corner {
+  display: flex; flex-direction: column; align-items: center; line-height: 1.1; align-self: flex-start;
+}
+.card-val { font-size: 16px; font-weight: 900; }
+.card-corner-suit { font-size: 12px; }
+.card-suit-big { font-size: 34px; line-height: 1; }
+.card-corner.btm { align-self: flex-end; transform: rotate(180deg); }
+
+/* 发光效果：大牌 */
+.card.face { box-shadow: 2px 4px 10px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.8), 0 0 0 0 transparent; }
+.card.face.selected { box-shadow: 0 0 22px rgba(255,180,0,0.9), 0 10px 20px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.8); }
+
+/* ── 小丑牌区 ── */
+.joker-grid { display: flex; flex-direction: column; gap: 8px; }
+.joker {
+  background: linear-gradient(135deg, #1e1207 0%, #2e1c0b 50%, #3d2810 100%);
+  border: 1.5px solid #7c5c1e;
+  color: #f0e0b0; padding: 10px 12px; border-radius: 10px;
+  cursor: default;
+  transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
+  position: relative;
+  animation: jokerAppear 0.4s cubic-bezier(0.34,1.56,0.64,1) both;
+}
+@keyframes jokerAppear {
+  from { opacity:0; transform:scale(0.7) rotate(-5deg); }
+  to   { opacity:1; transform:scale(1) rotate(0deg); }
+}
+.joker:hover { border-color: var(--gold); transform: translateX(3px); box-shadow: -3px 0 12px rgba(255,215,0,0.2); }
+.joker-header { display: flex; align-items: center; gap: 7px; }
+.joker-icon { font-size: 22px; }
+.joker-name { font-weight: 700; font-size: 14px; color: var(--gold); }
+.joker-rarity {
+  font-size: 9px; padding: 1px 6px; border-radius: 8px; margin-left: auto; margin-right: 24px;
+  font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;
+}
+.rarity-common   { background: rgba(156,163,175,0.2); color: #9ca3af; border: 1px solid rgba(156,163,175,0.3); }
+.rarity-uncommon { background: rgba(59,130,246,0.2); color: #93c5fd; border: 1px solid rgba(59,130,246,0.3); }
+.rarity-rare     { background: rgba(234,179,8,0.2); color: #fde68a; border: 1px solid rgba(234,179,8,0.3); }
+.joker-desc { font-size: 11px; color: #bbb; margin-top: 4px; line-height: 1.4; }
+.joker-effect { font-size: 11px; color: #4ade80; margin-top: 3px; font-weight: 700; }
+.joker-sell-btn {
+  position: absolute; right: 7px; top: 7px;
+  background: rgba(239,68,68,0.7); color: white;
+  border: none; border-radius: 5px;
+  font-size: 10px; padding: 2px 6px; cursor: pointer;
+  transition: background 0.15s, transform 0.15s;
+}
+.joker-sell-btn:hover { background: #ef4444; transform: scale(1.1); }
+.jokers-empty { color: #444; font-size: 13px; text-align: center; padding: 24px 0; line-height: 1.8; }
+
+/* ── 按钮 ── */
+.controls {
+  display: flex; gap: 10px; justify-content: center; margin-bottom: 14px; flex-wrap: wrap;
+}
+.btn {
+  padding: 11px 22px; font-size: 14px; border: none;
+  border-radius: 10px; cursor: pointer; font-weight: 700;
+  transition: all 0.18s; position: relative; overflow: hidden;
+  letter-spacing: 0.5px;
+}
+.btn::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(to bottom, rgba(255,255,255,0.15), transparent);
+  pointer-events: none;
+}
+.btn:active { transform: scale(0.95) !important; }
+.btn-new     { background: linear-gradient(135deg, #1d4ed8, #2563eb); color: #fff; box-shadow: 0 4px 15px rgba(37,99,235,0.4); }
+.btn-new:hover     { background: linear-gradient(135deg, #1e40af, #1d4ed8); transform: translateY(-2px); box-shadow: 0 6px 20px rgba(37,99,235,0.5); }
+.btn-play    { background: linear-gradient(135deg, #15803d, #16a34a); color: #fff; box-shadow: 0 4px 15px rgba(22,163,74,0.4); }
+.btn-play:hover    { background: linear-gradient(135deg, #166534, #15803d); transform: translateY(-2px); box-shadow: 0 6px 20px rgba(22,163,74,0.5); }
+.btn-discard { background: linear-gradient(135deg, #b91c1c, #dc2626); color: #fff; box-shadow: 0 4px 15px rgba(220,38,38,0.4); }
+.btn-discard:hover { background: linear-gradient(135deg, #991b1b, #b91c1c); transform: translateY(-2px); box-shadow: 0 6px 20px rgba(220,38,38,0.5); }
+.btn-shop    { background: linear-gradient(135deg, #6d28d9, #7c3aed); color: #fff; box-shadow: 0 4px 15px rgba(124,58,237,0.4); }
+.btn-shop:hover    { background: linear-gradient(135deg, #5b21b6, #6d28d9); transform: translateY(-2px); box-shadow: 0 6px 20px rgba(124,58,237,0.5); }
+.btn:disabled { opacity: 0.3; cursor: not-allowed; transform: none !important; box-shadow: none !important; }
+
+/* ── 日志 ── */
+.log-panel {
+  background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.07);
+  padding: 12px 14px; border-radius: 14px; max-height: 130px; overflow-y: auto;
+  backdrop-filter: blur(4px);
+}
+.log-panel::-webkit-scrollbar { width: 4px; }
+.log-panel::-webkit-scrollbar-track { background: transparent; }
+.log-panel::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 2px; }
+.log-header { font-size: 11px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px; }
+.log-entry {
+  margin-bottom: 5px; padding-bottom: 5px;
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  font-size: 12px; line-height: 1.5;
+  animation: logFadeIn 0.3s ease;
+}
+@keyframes logFadeIn { from{opacity:0;transform:translateX(-8px)} to{opacity:1;transform:none} }
+.log-entry .hi   { color: var(--gold); font-weight: 700; }
+.log-entry .ok   { color: #4ade80; }
+.log-entry .info { color: #60a5fa; }
+.log-entry .warn { color: #f87171; }
+
+/* ── 计分动画覆盖层 ── */
+.score-overlay {
+  position: fixed; inset: 0; pointer-events: none; z-index: 300;
+}
+.score-burst {
+  position: absolute;
+  font-weight: 900;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+/* ── 手牌名弹出动画 ── */
+.hand-announce {
+  position: fixed; top: 30%; left: 50%; transform: translateX(-50%);
+  z-index: 250; pointer-events: none;
+  font-size: 48px; font-weight: 900;
+  color: var(--gold);
+  text-shadow: 0 0 40px rgba(255,215,0,0.9), 0 4px 0 rgba(0,0,0,0.8);
+  letter-spacing: 4px;
+  animation: announceAnim 1.4s cubic-bezier(0.22,1,0.36,1) forwards;
+  white-space: nowrap;
+}
+@keyframes announceAnim {
+  0%   { opacity:0; transform:translateX(-50%) scale(0.4); }
+  20%  { opacity:1; transform:translateX(-50%) scale(1.15); }
+  40%  { transform:translateX(-50%) scale(0.98); }
+  60%  { transform:translateX(-50%) scale(1.04); opacity:1; }
+  100% { opacity:0; transform:translateX(-50%) scale(1.2) translateY(-30px); }
+}
+
+/* ── 筹码/倍率弹跳 ── */
+.chip-fly {
+  position: fixed; pointer-events: none; z-index: 260;
+  font-size: 18px; font-weight: 700;
+  animation: chipFly 0.9s ease forwards;
+}
+.chip-fly.is-chips { color: #c084fc; }
+.chip-fly.is-mult  { color: #f87171; }
+@keyframes chipFly {
+  0%   { opacity:1; transform:translateY(0) scale(1); }
+  60%  { opacity:1; transform:translateY(-50px) scale(1.2); }
+  100% { opacity:0; transform:translateY(-100px) scale(0.8); }
+}
+
+/* ── 商店弹窗 ── */
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.8);
+  display: flex; align-items: center; justify-content: center; z-index: 100;
+  animation: modalBgIn 0.2s ease;
+}
+@keyframes modalBgIn { from{opacity:0} to{opacity:1} }
+.modal {
+  background: linear-gradient(160deg, #0f1925 0%, #141e2e 100%);
+  border: 2px solid rgba(255,215,0,0.25);
+  border-radius: 18px; padding: 24px;
+  width: 540px; max-width: 96vw; max-height: 85vh; overflow-y: auto;
+  box-shadow: 0 0 60px rgba(0,0,0,0.8), 0 0 0 1px rgba(255,255,255,0.05);
+  animation: modalIn 0.35s cubic-bezier(0.34,1.56,0.64,1);
+}
+@keyframes modalIn { from{opacity:0;transform:scale(0.8) translateY(20px)} to{opacity:1;transform:none} }
+.modal-title { color: var(--gold); font-size: 20px; font-weight: 900; margin-bottom: 18px;
+  display: flex; align-items: center; gap: 10px;
+  border-bottom: 1px solid rgba(255,215,0,0.15); padding-bottom: 12px; }
+.modal-coins { margin-left: auto; font-size: 15px; color: #fcd34d; }
+.shop-items { display: grid; grid-template-columns: repeat(2,1fr); gap: 12px; }
+.shop-item {
+  background: linear-gradient(145deg, #1a1005, #2a1a0b);
+  border: 1.5px solid #5c4010;
+  border-radius: 12px; padding: 14px; cursor: pointer;
+  transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
+  position: relative; overflow: hidden;
+}
+.shop-item::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(255,215,0,0.3), transparent);
+}
+.shop-item:hover:not(.sold-out) { border-color: var(--gold); transform: translateY(-3px); box-shadow: 0 8px 25px rgba(255,215,0,0.15); }
+.shop-item.sold-out { opacity: 0.35; cursor: not-allowed; filter: grayscale(0.5); }
+.shop-item-icon { font-size: 28px; margin-bottom: 6px; }
+.shop-item-name { font-weight: 700; color: var(--gold); font-size: 15px; }
+.shop-item-desc { font-size: 12px; color: #bbb; margin-top: 5px; line-height: 1.4; }
+.shop-item-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+.shop-item-price { color: #fcd34d; font-weight: 700; font-size: 14px; }
+.shop-badge { font-size: 10px; padding: 2px 7px; border-radius: 8px; font-weight: 700; }
+.badge-rare { background: rgba(234,179,8,0.2); color: #fde68a; border: 1px solid rgba(234,179,8,0.4); }
+.badge-uncommon { background: rgba(59,130,246,0.2); color: #93c5fd; border: 1px solid rgba(59,130,246,0.4); }
+.badge-sold { background: rgba(107,114,128,0.2); color: #9ca3af; border: 1px solid rgba(107,114,128,0.3); font-size: 11px; }
+.modal-footer { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+
+/* ── 结局屏 ── */
+.end-screen {
+  position: fixed; inset: 0;
+  background: radial-gradient(ellipse at center, rgba(20,10,0,0.95) 0%, rgba(0,0,0,0.98) 100%);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 200; flex-direction: column; gap: 0;
+}
+.end-card {
+  background: linear-gradient(160deg, #0f1925, #1a2535);
+  border: 2px solid var(--gold);
+  border-radius: 20px; padding: 40px 56px;
+  text-align: center; max-width: 400px;
+  box-shadow: 0 0 80px rgba(255,215,0,0.2), 0 0 0 1px rgba(255,215,0,0.05);
+  animation: endCardIn 0.6s cubic-bezier(0.34,1.56,0.64,1);
+}
+@keyframes endCardIn {
+  from { opacity:0; transform:scale(0.6) rotate(-5deg); }
+  to   { opacity:1; transform:scale(1) rotate(0); }
+}
+.end-title { font-size: 40px; font-weight: 900; color: var(--gold); margin-bottom: 12px;
+  text-shadow: 0 0 30px rgba(255,215,0,0.6); }
+.end-desc  { font-size: 16px; color: var(--muted); margin-bottom: 8px; }
+.end-score { font-size: 36px; font-weight: 900; color: #4ade80; margin-bottom: 24px;
+  text-shadow: 0 0 20px rgba(74,222,128,0.5); }
+
+/* confetti 粒子 */
+.confetti {
+  position: fixed; pointer-events: none; z-index: 190;
+  width: 8px; height: 8px; border-radius: 2px;
+  animation: confettiFall linear forwards;
+}
+@keyframes confettiFall {
+  0%   { transform: translateY(-20px) rotate(0deg); opacity:1; }
+  100% { transform: translateY(100vh) rotate(720deg); opacity:0; }
+}
+
+/* ── 数字滚动动画 ── */
+.count-up { display: inline-block; }
+
+/* ripple on button click */
+.ripple {
+  position: absolute; border-radius: 50%;
+  background: rgba(255,255,255,0.25);
+  transform: scale(0);
+  animation: rippleAnim 0.5s linear;
+  pointer-events: none;
+}
+@keyframes rippleAnim { to { transform:scale(4); opacity:0; } }
+
+/* ── 开始屏幕 ── */
+.start-screen {
+  position: fixed; inset: 0;
+  background: radial-gradient(ellipse at center, rgba(10,5,0,0.97) 0%, rgba(0,0,0,0.99) 100%);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 300; flex-direction: column;
+}
+.start-card {
+  text-align: center;
+  animation: endCardIn 0.6s cubic-bezier(0.34,1.56,0.64,1);
+}
+.start-title {
+  font-size: 42px; font-weight: 900; color: var(--gold);
+  text-shadow: 0 0 40px rgba(255,215,0,0.7);
+  margin-bottom: 16px;
+}
+.start-desc {
+  font-size: 18px; color: var(--muted); margin-bottom: 32px;
+}
+.start-info {
+  margin-top: 28px; font-size: 14px; color: var(--muted); line-height: 2.2;
+}
+.start-btn {
+  font-size: 20px; padding: 16px 48px;
+  animation: none !important;
+}
+
+/* ==========================================================
+   响应式适配 — 平板 (≤960px) & 手机 (≤680px)
+   ========================================================== */
+
+/* ── 平板 ── */
+@media (max-width: 960px) {
+  .stat-box { min-width: 80px; padding: 8px 14px; }
+  .stat-value { font-size: 20px; }
+  .blind-info { min-width: 100px; }
+  .blind-target { font-size: 20px; }
+}
+
+/* ── 手机 ── */
+@media (max-width: 680px) {
+  body { padding: 8px 6px calc(12px + env(safe-area-inset-bottom, 0px)); }
+
+  .game-title { font-size: 22px; margin: 0 0 12px; letter-spacing: 2px; }
+
+  /* 统计栏 */
+  .stats { gap: 6px; margin-bottom: 10px; }
+  .stat-box { min-width: 70px; padding: 7px 10px; border-radius: 10px; }
+  .stat-label { font-size: 10px; }
+  .stat-value { font-size: 18px; }
+  .stat-box:hover { transform: none; }
+
+  /* 盲注进度 */
+  .blind-bar { padding: 10px 12px; gap: 10px; border-radius: 12px; }
+  .blind-info { min-width: 80px; }
+  .blind-label { font-size: 10px; }
+  .blind-target { font-size: 18px; }
+  .progress-label { font-size: 10px; }
+  .progress-bar-bg { height: 14px; }
+
+  /* 得分预览 */
+  .score-row { padding: 8px 14px; gap: 6px; font-size: 16px; border-radius: 12px; margin-bottom: 10px; }
+  .score-chip, .mult-chip, .total-chip { padding: 5px 12px; font-size: 14px; }
+  .eq { font-size: 15px; }
+
+  /* 回合指示 */
+  .turns-row { gap: 8px; margin-bottom: 10px; }
+  .turn-chip { padding: 5px 14px; font-size: 12px; }
+  .turn-pip { width: 8px; height: 8px; }
+
+  /* 主区域 */
+  .game-area { grid-template-columns: 1fr; gap: 10px; }
+  .panel { padding: 10px; border-radius: 12px; }
+  .panel-title { font-size: 12px; margin-bottom: 8px; padding-bottom: 6px; }
+  .hand-tag { font-size: 11px; padding: 1px 8px; }
+  .hand-meta { font-size: 11px; margin-bottom: 8px; }
+
+  /* 手牌区 */
+  .cards { gap: 5px; min-height: 80px; justify-content: center; }
+  .card {
+    width: 48px; height: 68px; border-radius: 6px; padding: 3px;
+    box-shadow: 1px 3px 8px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.8);
+  }
+  .card:hover { transform: none; }
+  .card.selected {
+    transform: translateY(-14px) scale(1.05);
+    box-shadow: 0 0 14px rgba(255,215,0,0.8), 0 8px 16px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.8);
+  }
+  .card-corner { line-height: 1; }
+  .card-val { font-size: 13px; }
+  .card-corner-suit { font-size: 10px; }
+  .card-suit-big { font-size: 26px; }
+
+  /* 小丑牌 */
+  .joker { padding: 8px 10px; border-radius: 8px; }
+  .joker-header { gap: 5px; }
+  .joker-icon { font-size: 18px; }
+  .joker-name { font-size: 12px; }
+  .joker-rarity { font-size: 8px; padding: 1px 5px; }
+  .joker-desc { font-size: 10px; margin-top: 3px; }
+  .joker-effect { font-size: 10px; }
+  .joker-sell-btn { font-size: 9px; padding: 2px 5px; }
+  .joker-sell-btn:hover { transform: scale(1.05); }
+
+  /* 按钮 */
+  .controls { gap: 6px; margin-bottom: 10px; }
+  .btn { padding: 10px 14px; font-size: 13px; border-radius: 8px; letter-spacing: 0; }
+  .btn:hover { transform: none !important; }
+
+  /* 日志 */
+  .log-panel { padding: 10px 12px; border-radius: 12px; max-height: 100px; }
+  .log-header { font-size: 10px; margin-bottom: 6px; }
+  .log-entry { font-size: 11px; margin-bottom: 4px; padding-bottom: 4px; }
+
+  /* 手牌名公告 */
+  .hand-announce { font-size: 32px; top: 25%; letter-spacing: 2px; }
+
+  /* 商店 */
+  .modal { padding: 18px 16px; border-radius: 16px; }
+  .modal-title { font-size: 17px; margin-bottom: 14px; padding-bottom: 10px; }
+  .modal-coins { font-size: 14px; }
+  .shop-items { gap: 10px; }
+  .shop-item { padding: 12px; border-radius: 10px; }
+  .shop-item-icon { font-size: 24px; }
+  .shop-item-name { font-size: 13px; }
+  .shop-item-desc { font-size: 11px; margin-top: 4px; }
+  .shop-item-footer { margin-top: 8px; }
+  .shop-item-price { font-size: 13px; }
+
+  /* 结局屏 */
+  .end-card { padding: 30px 24px; max-width: 340px; border-radius: 16px; }
+  .end-title { font-size: 32px; }
+  .end-desc { font-size: 14px; }
+  .end-score { font-size: 30px; }
+
+  /* 开始屏 */
+  .start-title { font-size: 30px; }
+  .start-desc { font-size: 15px; margin-bottom: 24px; }
+  .start-info { font-size: 13px; line-height: 2; margin-top: 20px; }
+  .start-btn { font-size: 17px; padding: 14px 40px; }
+}
+
+/* ── 极小屏 (≤360px) ── */
+@media (max-width: 360px) {
+  .card { width: 42px; height: 60px; }
+  .card-val { font-size: 11px; }
+  .card-corner-suit { font-size: 9px; }
+  .card-suit-big { font-size: 22px; }
+  .score-row { font-size: 14px; gap: 4px; padding: 6px 10px; }
+  .score-chip, .mult-chip, .total-chip { padding: 4px 10px; font-size: 13px; }
+  .stat-box { min-width: 60px; padding: 6px 8px; }
+  .stat-value { font-size: 16px; }
+}
+
+/* ── 横屏手机适配 ── */
+@media (max-height: 500px) and (orientation: landscape) {
+  body { padding: 4px 8px; }
+  .game-title { font-size: 18px; margin: 0 0 6px; }
+  .stats { margin-bottom: 6px; gap: 4px; }
+  .stat-box { padding: 4px 10px; min-width: 60px; }
+  .stat-value { font-size: 16px; }
+  .blind-bar { padding: 6px 12px; margin-bottom: 6px; }
+  .score-row { padding: 4px 12px; margin-bottom: 6px; }
+  .turns-row { margin-bottom: 6px; }
+  .game-area { gap: 8px; margin-bottom: 8px; }
+  .controls { gap: 6px; margin-bottom: 8px; }
+  .btn { padding: 8px 14px; font-size: 12px; }
+  .log-panel { max-height: 60px; padding: 6px 10px; }
+  .hand-announce { font-size: 28px; top: 10%; }
+}
+</style>
+</head>
+<body>
+
+<!-- 开始屏幕 -->
+<div class="start-screen" id="start-screen">
+  <div class="start-card">
+    <div class="start-title">🃏 金宝游戏 · 小丑牌 🃏</div>
+    <div class="start-desc">欢迎来到鲛人村的金宝游戏！</div>
+    <button class="btn btn-new start-btn" onclick="startGame()">🎮 开始游戏</button>
+    <div class="start-info">
+      <div>🃏 打出扑克牌，凑成型组得分</div>
+      <div>🃏 收集小丑牌，增强得分能力</div>
+      <div>🪙 通过盲注，赢取金币奖励</div>
+    </div>
+  </div>
+</div>
+
+<!-- 粒子背景 -->
+<canvas id="canvas-bg"></canvas>
+
+<div class="container" id="game-container" style="display:none;">
+  <div class="game-title">🃏 金宝游戏 · 小丑牌 🃏</div>
+
+  <!-- 统计栏 -->
+  <div class="stats">
+    <div class="stat-box">
+      <div class="stat-label">第几盲</div>
+      <div class="stat-value" id="blind-num">1</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">金币</div>
+      <div class="stat-value" id="coins">🪙 4</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">本轮累计</div>
+      <div class="stat-value" id="round-score">0</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">总得分</div>
+      <div class="stat-value" id="total-score">0</div>
+    </div>
+  </div>
+
+  <!-- 进度条 -->
+  <div class="blind-bar">
+    <div class="blind-info">
+      <div class="blind-label">目标分数</div>
+      <div class="blind-target" id="blind-target-display">300</div>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-label">
+        <span id="progress-text">0 / 300</span>
+        <span id="progress-pct">0%</span>
+      </div>
+      <div class="progress-bar-bg">
+        <div class="progress-bar-fill" id="progress-fill" style="width:0%">
+          <div class="progress-glow" id="progress-glow"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 得分预览 -->
+  <div class="score-row" id="score-preview" style="display:none">
+    <span class="score-chip" id="preview-chips">筹码 0</span>
+    <span class="eq">×</span>
+    <span class="mult-chip" id="preview-mult">倍率 0</span>
+    <span class="eq">=</span>
+    <span class="total-chip" id="preview-total">0</span>
+  </div>
+
+  <!-- 出牌/弃牌次数 -->
+  <div class="turns-row">
+    <div class="turn-chip">
+      <span class="turn-label">出牌</span>
+      <span class="pip" id="play-pips"></span>
+    </div>
+    <div class="turn-chip">
+      <span class="turn-label">弃牌</span>
+      <span class="pip" id="discard-pips"></span>
+    </div>
+  </div>
+
+  <!-- 主区域 -->
+  <div class="game-area">
+    <div class="panel">
+      <div class="panel-title">
+        手牌
+        <span class="hand-tag" id="hand-type-label">选牌出手</span>
+        <span style="margin-left:auto;font-size:11px;color:var(--muted)" id="hand-meta">已选 0/5</span>
+      </div>
+      <div class="cards" id="hand"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">小丑牌 <span style="font-size:10px;text-transform:none;letter-spacing:0;color:#555">最多 5 枚</span></div>
+      <div class="joker-grid" id="jokers">
+        <div class="jokers-empty">暂无小丑牌<br>去商店购买！</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 控制按钮 -->
+  <div class="controls">
+    <button class="btn btn-new"     id="btn-new"     onclick="newGame()">🔄 新游戏</button>
+    <button class="btn btn-play"    id="btn-play"    onclick="playCards()">▶ 打出选中牌</button>
+    <button class="btn btn-discard" id="btn-discard" onclick="discardSelected()">✕ 弃掉选中牌</button>
+    <button class="btn btn-shop"    id="btn-shop"    onclick="openShop()">🏪 商店</button>
+  </div>
+
+  <!-- 日志 -->
+  <div class="log-panel">
+    <div class="log-header">📜 游戏日志</div>
+    <div id="log"></div>
+  </div>
+</div>
+
+<!-- 动画覆盖层 -->
+<div class="score-overlay" id="score-overlay"></div>
+
+<!-- 商店弹窗 -->
+<div class="modal-overlay" id="shop-modal" style="display:none">
+  <div class="modal">
+    <div class="modal-title">
+      🏪 商店
+      <span class="modal-coins" id="shop-coins">🪙 4</span>
+    </div>
+    <div class="shop-items" id="shop-items"></div>
+    <div class="modal-footer">
+      <button class="btn btn-new" onclick="closeShop()">✓ 离开商店</button>
+    </div>
+  </div>
+</div>
+
+<!-- 结局屏 -->
+<div class="end-screen" id="end-screen" style="display:none">
+  <div class="end-card">
+    <div class="end-title" id="end-title">🎉 胜利！</div>
+    <div class="end-desc"  id="end-desc">成功通过关卡</div>
+    <div class="end-score" id="end-score">0 分</div>
+    <button class="btn btn-new" onclick="backToStart()" style="width:100%">🔄 重新开始</button>
+  </div>
+</div>
+
+<script>
+/* =====================================================
+   粒子背景
+   ===================================================== */
+(function() {
+  const cv = document.getElementById('canvas-bg');
+  const ctx = cv.getContext('2d');
+  let W, H, pts = [];
+  function resize() {
+    W = cv.width  = window.innerWidth;
+    H = cv.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+  for (let i = 0; i < 60; i++) {
+    pts.push({ x: Math.random()*W, y: Math.random()*H, r: Math.random()*1.5+0.3,
+      vx: (Math.random()-0.5)*0.3, vy: (Math.random()-0.5)*0.3,
+      a: Math.random() });
+  }
+  function draw() {
+    ctx.clearRect(0,0,W,H);
+    pts.forEach(p => {
+      p.x += p.vx; p.y += p.vy;
+      if (p.x<0) p.x=W; if (p.x>W) p.x=0;
+      if (p.y<0) p.y=H; if (p.y>H) p.y=0;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI*2);
+      ctx.fillStyle = `rgba(255,215,0,${0.3+0.3*Math.sin(Date.now()/1500+p.a)})`;
+      ctx.fill();
+    });
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+/* =====================================================
+   按钮 ripple
+   ===================================================== */
+document.querySelectorAll('.btn').forEach(btn => {
+  function createRipple(e) {
+    const r = document.createElement('span');
+    r.className = 'ripple';
+    const rect = btn.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height);
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    r.style.cssText = `width:${size}px;height:${size}px;left:${clientX-rect.left-size/2}px;top:${clientY-rect.top-size/2}px`;
+    btn.appendChild(r);
+    setTimeout(() => r.remove(), 600);
+  }
+  btn.addEventListener('click', createRipple);
+});
+
+/* =====================================================
+   常量 & 数据
+   ===================================================== */
+const SUITS      = ['♠','♥','♦','♣'];
+const SUIT_NAMES = { '♠':'黑桃','♥':'红心','♦':'方块','♣':'梅花' };
+const VALUES     = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+const FACES      = new Set(['J','Q','K','A']);
+const RED_SUITS  = new Set(['♥','♦']);
+
+const HAND_TYPES = {
+  royal_flush:     [100, 8,  '皇家同花顺'],
+  straight_flush:  [100, 8,  '同花顺'],
+  five_of_a_kind:  [120, 12, '五条'],
+  four_of_a_kind:  [60,  7,  '四条'],
+  full_house:      [40,  4,  '葫芦'],
+  flush:           [35,  4,  '同花'],
+  straight:        [30,  4,  '顺子'],
+  three_of_a_kind: [30,  3,  '三条'],
+  two_pair:        [20,  2,  '两对'],
+  pair:            [10,  2,  '对子'],
+  high_card:       [5,   1,  '高牌'],
+};
+
+/* 手牌类型颜色 */
+const HT_COLOR = {
+  royal_flush:'#ffd700', straight_flush:'#ffd700', five_of_a_kind:'#ffd700',
+  four_of_a_kind:'#f97316', full_house:'#ec4899',
+  flush:'#8b5cf6', straight:'#3b82f6',
+  three_of_a_kind:'#22c55e', two_pair:'#06b6d4',
+  pair:'#94a3b8', high_card:'#64748b',
+};
+
+const JOKER_DB = [
+  { id:'joker_basic', name:'小丑', icon:'🤡', desc:'无特殊效果，+4 倍率', rarity:'common', cost:2, effect:(c)=>{ c.mult+=4; } },
+  { id:'greedy_joker', name:'贪婪小丑', icon:'💰', desc:'打出的方块牌每张 +3 倍率', rarity:'common', cost:3, effect:(c)=>{ c.mult+=c.playedCards.filter(x=>x.suit==='♦').length*3; } },
+  { id:'lusty_joker', name:'色欲小丑', icon:'💘', desc:'打出的红心牌每张 +3 倍率', rarity:'common', cost:3, effect:(c)=>{ c.mult+=c.playedCards.filter(x=>x.suit==='♥').length*3; } },
+  { id:'wrathful_joker', name:'愤怒小丑', icon:'😡', desc:'打出的黑桃牌每张 +3 倍率', rarity:'common', cost:3, effect:(c)=>{ c.mult+=c.playedCards.filter(x=>x.suit==='♠').length*3; } },
+  { id:'gluttonous_joker', name:'暴食小丑', icon:'🍖', desc:'打出的梅花牌每张 +3 倍率', rarity:'common', cost:3, effect:(c)=>{ c.mult+=c.playedCards.filter(x=>x.suit==='♣').length*3; } },
+  { id:'jolly_joker', name:'欢乐小丑', icon:'😄', desc:'有对子时 +8 倍率', rarity:'common', cost:3, effect:(c)=>{ if(['pair','two_pair','full_house'].includes(c.handType)) c.mult+=8; } },
+  { id:'zany_joker', name:'疯狂小丑', icon:'🌀', desc:'有三条时 +12 倍率', rarity:'common', cost:3, effect:(c)=>{ if(['three_of_a_kind','full_house'].includes(c.handType)) c.mult+=12; } },
+  { id:'mad_joker', name:'癫狂小丑', icon:'🎭', desc:'有两对时 +10 倍率', rarity:'common', cost:3, effect:(c)=>{ if(c.handType==='two_pair') c.mult+=10; } },
+  { id:'crazy_joker', name:'狂乱小丑', icon:'💥', desc:'有顺子时 +12 倍率', rarity:'uncommon', cost:4, effect:(c)=>{ if(['straight','straight_flush','royal_flush'].includes(c.handType)) c.mult+=12; } },
+  { id:'droll_joker', name:'滑稽小丑', icon:'🎪', desc:'有同花时 +10 倍率', rarity:'uncommon', cost:4, effect:(c)=>{ if(['flush','straight_flush','royal_flush'].includes(c.handType)) c.mult+=10; } },
+  { id:'sly_joker', name:'狡猾小丑', icon:'🦊', desc:'有对子时 +50 筹码', rarity:'common', cost:3, effect:(c)=>{ if(['pair','two_pair','full_house'].includes(c.handType)) c.chips+=50; } },
+  { id:'wily_joker', name:'诡计小丑', icon:'🕵️', desc:'有三条时 +100 筹码', rarity:'common', cost:3, effect:(c)=>{ if(['three_of_a_kind','full_house'].includes(c.handType)) c.chips+=100; } },
+  { id:'clever_joker', name:'聪明小丑', icon:'🧠', desc:'有两对时 +80 筹码', rarity:'common', cost:3, effect:(c)=>{ if(c.handType==='two_pair') c.chips+=80; } },
+  { id:'devious_joker', name:'狡诈小丑', icon:'🎯', desc:'有顺子时 +100 筹码', rarity:'uncommon', cost:4, effect:(c)=>{ if(['straight','straight_flush','royal_flush'].includes(c.handType)) c.chips+=100; } },
+  { id:'crafty_joker', name:'狡猾师', icon:'⚙️', desc:'有同花时 +80 筹码', rarity:'uncommon', cost:4, effect:(c)=>{ if(['flush','straight_flush','royal_flush'].includes(c.handType)) c.chips+=80; } },
+  { id:'half_joker', name:'半块小丑', icon:'🌗', desc:'出 3 张或更少的牌时 +20 倍率', rarity:'common', cost:3, effect:(c)=>{ if(c.playedCards.length<=3) c.mult+=20; } },
+  { id:'stencil_joker', name:'模版小丑', icon:'🖼️', desc:'每个空小丑槽 +1 倍率（最多4）', rarity:'uncommon', cost:4, effect:(c)=>{ c.mult+=5-c.jokers.length; } },
+  { id:'four_fingers', name:'四指小丑', icon:'🤚', desc:'可用 4 张牌组成同花或顺子', rarity:'uncommon', cost:5, isPassive:true, tag:'four_fingers' },
+  { id:'mime_joker', name:'哑剧小丑', icon:'🎭', desc:'打出的 A 每张 +4 倍率', rarity:'common', cost:3, effect:(c)=>{ c.mult+=c.playedCards.filter(x=>x.value==='A').length*4; } },
+  { id:'credit_card', name:'信用卡', icon:'💳', desc:'金币可以为负（花费超额）', rarity:'common', cost:1, isPassive:true, tag:'credit_card' },
+  { id:'banner', name:'横幅', icon:'🚩', desc:'每剩一次弃牌机会 +30 筹码', rarity:'common', cost:3, effect:(c)=>{ c.chips+=c.discardsLeft*30; } },
+  { id:'mystic_summit', name:'神秘高峰', icon:'🏔️', desc:'没有弃牌机会时 +15 倍率', rarity:'uncommon', cost:4, effect:(c)=>{ if(c.discardsLeft===0) c.mult+=15; } },
+  { id:'loyalty_card', name:'忠诚卡', icon:'🎖️', desc:'每打出 5 手牌 ×1.5 倍率', rarity:'uncommon', cost:5, effect:(c)=>{ if(c.handsPlayed%5===0&&c.handsPlayed>0) c.mult=Math.floor(c.mult*1.5); } },
+  { id:'hack', name:'黑客', icon:'💻', desc:'打出 2/3/4/5 时各 +3 倍率', rarity:'uncommon', cost:4, effect:(c)=>{ c.mult+=c.playedCards.filter(x=>['2','3','4','5'].includes(x.value)).length*3; } },
+  { id:'grosse_fatigue', name:'大疲劳', icon:'😴', desc:'每次出牌 +2 金币', rarity:'uncommon', cost:4, effect:(c)=>{ c.coinBonus=(c.coinBonus||0)+2; } },
+  { id:'fibonacci', name:'斐波那契', icon:'🌀', desc:'打出 A/2/3/5/8 中一张 +8 倍率', rarity:'rare', cost:5, effect:(c)=>{ c.mult+=c.playedCards.filter(x=>new Set(['A','2','3','5','8']).has(x.value)).length*8; } },
+  { id:'steel_joker', name:'钢铁小丑', icon:'🔩', desc:'四条以上时 ×1.5 倍率', rarity:'uncommon', cost:4, effect:(c)=>{ if(['four_of_a_kind','straight_flush','royal_flush','five_of_a_kind'].includes(c.handType)) c.mult=Math.floor(c.mult*1.5); } },
+  { id:'baseball_card', name:'棒球卡', icon:'⚾', desc:'非普通稀有小丑 ×1.5 倍率叠加', rarity:'rare', cost:5, effect:(c)=>{ const n=c.jokers.filter(j=>j.rarity!=='common').length; c.mult=Math.floor(c.mult*(1+n*0.5)); } },
+  { id:'bull', name:'公牛', icon:'🐂', desc:'每拥有 1 枚金币 +1 倍率', rarity:'rare', cost:5, effect:(c)=>{ c.mult+=c.coins; } },
+  { id:'blackboard', name:'黑板', icon:'🖊️', desc:'手牌全为黑色时 ×3 倍率', rarity:'rare', cost:5, effect:(c)=>{ if(c.playedCards.length>=1&&c.playedCards.every(x=>x.suit==='♠'||x.suit==='♣')) c.mult*=3; } },
+  { id:'spare_trousers', name:'备用裤', icon:'👖', desc:'打出两对时永久 +2 倍率（最多 +20）', rarity:'uncommon', cost:4,
+    hasPersistentMult:true, persistentMult:0,
+    effect:(c,self)=>{ if(c.handType==='two_pair'&&self.persistentMult<20) self.persistentMult+=2; c.mult+=self.persistentMult; } },
+  { id:'ancient_joker', name:'古代小丑', icon:'🏺', desc:'偏爱随机一种花色，每张 ×1.5 倍率', rarity:'rare', cost:5,
+    init:(self)=>{ self.favSuit=SUITS[Math.floor(Math.random()*4)]; },
+    effect:(c,self)=>{ if(!self.favSuit) self.favSuit=SUITS[Math.floor(Math.random()*4)]; const n=c.playedCards.filter(x=>x.suit===self.favSuit).length; if(n>0) c.mult=Math.floor(c.mult*Math.pow(1.5,n)); } },
+];
+
+/* =====================================================
+   游戏状态
+   ===================================================== */
+let state = {};
+let lastHandSig = '';
+function getHandSig() { return state.hand.map(c=>c.id).join(','); }
+
+function newGame() {
+  state = {
+    deck:[], hand:[], selected:[], jokers:[],
+    coins:4, blindNum:1, blindTarget:300,
+    roundScore:0, totalScore:0,
+    playsLeft:4, discardsLeft:3,
+    maxPlays:4, maxDiscards:3,
+    handsPlayed:0, shopStock:[], gameOver:false,
+  };
+  state.deck = buildDeck();
+  shuffleDeck();
+  dealHand(8);
+  document.getElementById('end-screen').style.display = 'none';
+  refreshUI();
+  addLog('<span class="info">新游戏开始！目标 300 分，加油！</span>');
+}
+
+/* =====================================================
+   开始游戏（从开始界面进入）
+   ===================================================== */
+function startGame() {
+  document.getElementById('start-screen').style.display = 'none';
+  document.getElementById('game-container').style.display = 'block';
+  newGame();
+}
+
+/* =====================================================
+   返回开始界面
+   ===================================================== */
+function backToStart() {
+  document.getElementById('end-screen').style.display = 'none';
+  document.getElementById('game-container').style.display = 'none';
+  document.getElementById('start-screen').style.display = 'flex';
+}
+
+/* =====================================================
+   牌组
+   ===================================================== */
+function buildDeck() {
+  return SUITS.flatMap(s => VALUES.map(v => ({ suit:s, value:v, id:s+v })));
+}
+function shuffleDeck() {
+  const d = state.deck;
+  for (let i=d.length-1;i>0;i--) { const j=Math.floor(Math.random()*(i+1)); [d[i],d[j]]=[d[j],d[i]]; }
+}
+function dealHand(n) {
+  const need = n - state.hand.length;
+  for (let i=0;i<need&&state.deck.length>0;i++) state.hand.push(state.deck.pop());
+  if (state.deck.length===0&&state.hand.length<n) {
+    const used=new Set(state.hand.map(c=>c.id));
+    state.deck=buildDeck().filter(c=>!used.has(c.id));
+    shuffleDeck();
+    while (state.hand.length<n&&state.deck.length>0) state.hand.push(state.deck.pop());
+  }
+}
+
+/* =====================================================
+   牌值辅助
+   ===================================================== */
+function cardChips(v) { if(v==='A') return 11; if(['K','Q','J'].includes(v)) return 10; return parseInt(v); }
+function cardRank(v)  { return VALUES.indexOf(v); }
+
+/* =====================================================
+   手牌识别
+   ===================================================== */
+function identifyHand(cards) {
+  if (!cards.length) return null;
+  const hasFourFin = state.jokers.some(j=>j.tag==='four_fingers');
+  const minF = hasFourFin?4:5, minS = hasFourFin?4:5;
+  const ranks = cards.map(c=>cardRank(c.value));
+  const suits = cards.map(c=>c.suit);
+  const rankCnt={};
+  ranks.forEach(r=>rankCnt[r]=(rankCnt[r]||0)+1);
+  const counts=Object.values(rankCnt).sort((a,b)=>b-a);
+  const suitCnt={};
+  suits.forEach(s=>suitCnt[s]=(suitCnt[s]||0)+1);
+  const isFlush=Object.values(suitCnt).some(v=>v>=minF);
+  const uniq=[...new Set(ranks)].sort((a,b)=>a-b);
+  let isStraight=false;
+  if (uniq.length>=minS) {
+    for (let i=0;i<=uniq.length-minS;i++) {
+      const sl=uniq.slice(i,i+minS);
+      if(sl[sl.length-1]-sl[0]===minS-1){isStraight=true;break;}
+    }
+    if(!isStraight&&uniq.includes(12)){ const low=uniq.filter(r=>r<=3); if(low.length>=minS-1) isStraight=true; }
+  }
+  const isRoyal=isFlush&&isStraight&&uniq.includes(12)&&uniq.includes(0);
+  if(cards.length>=5&&counts[0]===5) return 'five_of_a_kind';
+  if(isRoyal) return 'royal_flush';
+  if(isFlush&&isStraight) return 'straight_flush';
+  if(counts[0]===4) return 'four_of_a_kind';
+  if(counts[0]===3&&counts[1]===2) return 'full_house';
+  if(isFlush) return 'flush';
+  if(isStraight) return 'straight';
+  if(counts[0]===3) return 'three_of_a_kind';
+  if(counts[0]===2&&counts[1]===2) return 'two_pair';
+  if(counts[0]===2) return 'pair';
+  return 'high_card';
+}
+
+/* =====================================================
+   计分
+   ===================================================== */
+function calcScore(cards) {
+  const ht = identifyHand(cards);
+  if (!ht) return {chips:0,mult:0,total:0,handType:null};
+  const [bc,bm]=HAND_TYPES[ht];
+  const ctx={
+    chips: bc+cards.reduce((s,c)=>s+cardChips(c.value),0),
+    mult: bm, handType:ht,
+    playedCards:cards, jokers:state.jokers,
+    discardsLeft:state.discardsLeft, coins:state.coins,
+    handsPlayed:state.handsPlayed, coinBonus:0,
+  };
+  for (const j of state.jokers) if(!j.isPassive&&j.effect) j.effect(ctx,j);
+  ctx.mult=Math.max(1,ctx.mult);
+  return {chips:ctx.chips, mult:ctx.mult, total:ctx.chips*ctx.mult, handType:ht, coinBonus:ctx.coinBonus||0};
+}
+
+/* =====================================================
+   打出手牌
+   ===================================================== */
+function playCards() {
+  if (state.gameOver) return;
+  if (!state.selected.length) { addLog('<span class="warn">请先选择要打出的牌！</span>'); return; }
+  if (state.selected.length>5) { addLog('<span class="warn">最多选 5 张牌打出！</span>'); return; }
+  if (state.playsLeft<=0) { addLog('<span class="warn">出牌次数已用完！</span>'); return; }
+
+  const played = state.selected.slice();
+  const {chips, mult, total, handType, coinBonus} = calcScore(played);
+  const htName = HAND_TYPES[handType][2];
+
+  /* ── 动画序列 ── */
+  showHandAnnounce(htName, HT_COLOR[handType]||'#ffd700');
+  animateScoreCalc(chips, mult, total);
+
+  state.roundScore  += total;
+  state.totalScore  += total;
+  state.playsLeft   -= 1;
+  state.handsPlayed += 1;
+  if (coinBonus>0) { state.coins+=coinBonus; addLog(`<span class="info">💰 +${coinBonus} 金币</span>`); }
+
+  /* 移除打出的牌（先做离场动画） */
+  const handEl = document.getElementById('hand');
+  played.forEach(card => {
+    const el = [...handEl.children].find(e => e.dataset.id===card.id);
+    if (el) { el.classList.add('leaving'); }
+  });
+  setTimeout(()=>{
+    state.hand     = state.hand.filter(c=>!played.includes(c));
+    state.selected = [];
+    dealHand(8);
+    addLog(`<span class="hi">${htName}</span> → 筹码 <span class="ok">${chips}</span> × 倍率 <span class="ok">${mult}</span> = <span class="hi">+${total.toLocaleString()}</span>`);
+
+    if (state.roundScore>=state.blindTarget) {
+      const reward=3+state.blindNum;
+      state.coins+=reward;
+      addLog(`<span class="ok">✅ 通过盲注！获得 ${reward} 金币</span>`);
+      refreshUI();
+      setTimeout(()=>openShop(true), 500);
+      return;
+    }
+    if (state.playsLeft<=0) {
+      addLog('<span class="warn">❌ 出牌次数用尽！本盲注失败...</span>');
+      state.gameOver=true;
+      setTimeout(showEndScreen, 800);
+    }
+    refreshUI();
+  }, 360);
+
+  refreshUI();
+}
+
+/* =====================================================
+   弃牌
+   ===================================================== */
+function discardSelected() {
+  if (state.gameOver) return;
+  if (!state.selected.length) { addLog('<span class="warn">请先选择要弃掉的牌！</span>'); return; }
+  if (state.discardsLeft<=0)  { addLog('<span class="warn">弃牌次数已用完！</span>'); return; }
+  const cnt=state.selected.length;
+
+  /* 离场动画 */
+  const handEl=document.getElementById('hand');
+  state.selected.forEach(card=>{
+    const el=[...handEl.children].find(e=>e.dataset.id===card.id);
+    if(el) el.classList.add('leaving');
+  });
+  setTimeout(()=>{
+    state.hand=state.hand.filter(c=>!state.selected.includes(c));
+    state.selected=[];
+    state.discardsLeft-=1;
+    dealHand(8);
+    addLog(`弃掉 ${cnt} 张牌，补充手牌（剩余弃牌 ${state.discardsLeft} 次）`);
+    refreshUI();
+  },350);
+  refreshUI();
+}
+
+/* =====================================================
+   选牌
+   ===================================================== */
+function toggleCard(card) {
+  if (state.gameOver) return;
+  const idx=state.selected.indexOf(card);
+  if (idx===-1) {
+    if (state.selected.length>=5) { addLog('<span class="warn">最多选 5 张！</span>'); return; }
+    state.selected.push(card);
+  } else {
+    state.selected.splice(idx,1);
+  }
+  /* 只更新选中状态和预览，不重建手牌DOM */
+  updateHandSelectionUI();
+  updatePreviewOnly();
+}
+
+/* =====================================================
+   刷新 UI
+   ===================================================== */
+function setStatValue(id, val, animate=true) {
+  const el=document.getElementById(id);
+  if (!el) return;
+  if (el.textContent!==String(val)&&animate) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+  el.textContent=val;
+}
+
+function refreshUI() {
+  setStatValue('blind-num', state.blindNum);
+  setStatValue('coins', '🪙 '+state.coins);
+  setStatValue('round-score', state.roundScore.toLocaleString());
+  setStatValue('total-score', state.totalScore.toLocaleString());
+  document.getElementById('blind-target-display').textContent=state.blindTarget.toLocaleString();
+
+  const pct=Math.min(100,(state.roundScore/state.blindTarget)*100);
+  document.getElementById('progress-fill').style.width=pct+'%';
+  document.getElementById('progress-text').textContent=`${state.roundScore.toLocaleString()} / ${state.blindTarget.toLocaleString()}`;
+  document.getElementById('progress-pct').textContent=Math.floor(pct)+'%';
+
+  /* 次数指示灯 */
+  renderPips('play-pips',    state.playsLeft,    state.maxPlays,    '#ffd700');
+  renderPips('discard-pips', state.discardsLeft, state.maxDiscards, '#f87171');
+
+  /* 手牌：仅当手牌发生变化时重建DOM */
+  const handEl=document.getElementById('hand');
+  const currentSig = getHandSig();
+  if (currentSig !== lastHandSig || !handEl.children.length) {
+    handEl.innerHTML='';
+    state.hand.forEach((card,i)=>{
+      const el=createCardEl(card);
+      el.style.animationDelay=(i*0.04)+'s';
+      handEl.appendChild(el);
+    });
+    lastHandSig = currentSig;
+  } else {
+    /* 手牌未变，仅更新选中视觉效果 */
+    updateHandSelectionUI();
+  }
+
+  /* 得分预览 */
+  const sp=document.getElementById('score-preview');
+  const htLabel=document.getElementById('hand-type-label');
+  if (state.selected.length>0) {
+    const {chips,mult,total,handType}=calcScore(state.selected);
+    if (handType) {
+      const col=HT_COLOR[handType]||'#ffd700';
+      htLabel.textContent=HAND_TYPES[handType][2];
+      htLabel.style.color=col;
+      htLabel.style.borderColor=col+'80';
+      htLabel.style.background=col+'20';
+      document.getElementById('preview-chips').textContent=`筹码 ${chips}`;
+      document.getElementById('preview-mult').textContent =`倍率 ${mult}`;
+      document.getElementById('preview-total').textContent=total.toLocaleString();
+      sp.style.display='flex';
+    } else {
+      htLabel.textContent='选牌出手'; sp.style.display='none';
+      resetHandTag(htLabel);
+    }
+  } else {
+    htLabel.textContent='选牌出手'; sp.style.display='none';
+    resetHandTag(htLabel);
+  }
+  document.getElementById('hand-meta').textContent=`已选 ${state.selected.length}/5`;
+
+  /* 小丑牌 */
+  const jokersEl=document.getElementById('jokers');
+  if (!state.jokers.length) {
+    jokersEl.innerHTML='<div class="jokers-empty">暂无小丑牌<br>去商店购买！</div>';
+  } else {
+    jokersEl.innerHTML='';
+    state.jokers.forEach((joker,idx)=>{
+      const el=document.createElement('div');
+      el.className='joker';
+      el.style.animationDelay=(idx*0.08)+'s';
+      const rarityClass='rarity-'+(joker.rarity||'common');
+      el.innerHTML=`
+        <div class="joker-header">
+          <span class="joker-icon">${joker.icon}</span>
+          <span class="joker-name">${joker.name}</span>
+          <span class="joker-rarity ${rarityClass}">${joker.rarity==='rare'?'稀有':joker.rarity==='uncommon'?'非普通':'普通'}</span>
+          <button class="joker-sell-btn" onclick="sellJoker(${idx})">出售 $${Math.ceil((joker.cost||2)/2)}</button>
+        </div>
+        <div class="joker-desc">${joker.desc}</div>
+        ${joker.persistentMult?`<div class="joker-effect">累计 +${joker.persistentMult} 倍率</div>`:''}
+        ${joker.favSuit?`<div class="joker-effect">偏爱：${SUIT_NAMES[joker.favSuit]}</div>`:''}`;
+      jokersEl.appendChild(el);
+    });
+  }
+
+  /* 按钮 */
+  document.getElementById('btn-play').disabled    = !state.selected.length||state.playsLeft<=0||state.gameOver;
+  document.getElementById('btn-discard').disabled = !state.selected.length||state.discardsLeft<=0||state.gameOver;
+  document.getElementById('btn-shop').disabled    = state.gameOver;
+}
+
+function resetHandTag(el) {
+  el.style.color=''; el.style.borderColor=''; el.style.background='';
+}
+
+/* 仅更新手牌选中视觉效果（不重建DOM） */
+function updateHandSelectionUI() {
+  const handEl = document.getElementById('hand');
+  if (!handEl) return;
+  for (let i=0; i<handEl.children.length; i++) {
+    const el = handEl.children[i];
+    if (!el) continue;
+    const card = state.hand[i];
+    if (!card) continue;
+    const selected = state.selected.includes(card);
+    const isRed=RED_SUITS.has(card.suit);
+    const isFace=FACES.has(card.value);
+    el.className='card'+(isRed?' red':'')+(selected?' selected':'')+(isFace?' face':'');
+  }
+}
+
+/* 仅更新预览区域和按钮状态（不重建手牌DOM） */
+function updatePreviewOnly() {
+  const sp=document.getElementById('score-preview');
+  const htLabel=document.getElementById('hand-type-label');
+  if (state.selected.length>0) {
+    const {chips,mult,total,handType}=calcScore(state.selected);
+    if (handType) {
+      const col=HT_COLOR[handType]||'#ffd700';
+      htLabel.textContent=HAND_TYPES[handType][2];
+      htLabel.style.color=col;
+      htLabel.style.borderColor=col+'80';
+      htLabel.style.background=col+'20';
+      document.getElementById('preview-chips').textContent=`筹码 ${chips}`;
+      document.getElementById('preview-mult').textContent =`倍率 ${mult}`;
+      document.getElementById('preview-total').textContent=total.toLocaleString();
+      sp.style.display='flex';
+    } else {
+      htLabel.textContent='选牌出手'; sp.style.display='none';
+      resetHandTag(htLabel);
+    }
+  } else {
+    htLabel.textContent='选牌出手'; sp.style.display='none';
+    resetHandTag(htLabel);
+  }
+  document.getElementById('hand-meta').textContent=`已选 ${state.selected.length}/5`;
+  document.getElementById('btn-play').disabled    = !state.selected.length||state.playsLeft<=0||state.gameOver;
+  document.getElementById('btn-discard').disabled = !state.selected.length||state.discardsLeft<=0||state.gameOver;
+}
+
+function renderPips(containerId, left, total, color) {
+  const el=document.getElementById(containerId);
+  el.innerHTML='';
+  for (let i=0;i<total;i++) {
+    const pip=document.createElement('span');
+    pip.className='turn-pip'+(i>=left?' used':'');
+    pip.style.background=i<left?color:'rgba(255,255,255,0.1)';
+    pip.style.boxShadow=i<left?`0 0 5px ${color}`:'none';
+    el.appendChild(pip);
+  }
+}
+
+function createCardEl(card) {
+  const el=document.createElement('div');
+  const isRed=RED_SUITS.has(card.suit);
+  const isFace=FACES.has(card.value);
+  el.className='card'+(isRed?' red':'')+(state.selected.includes(card)?' selected':'')+(isFace?' face':'');
+  el.dataset.id=card.id;
+  el.innerHTML=`
+    <div class="card-corner"><div class="card-val">${card.value}</div><div class="card-corner-suit">${card.suit}</div></div>
+    <div class="card-suit-big">${card.suit}</div>
+    <div class="card-corner btm"><div class="card-val">${card.value}</div><div class="card-corner-suit">${card.suit}</div></div>`;
+  el.addEventListener('click',()=>toggleCard(card));
+  return el;
+}
+
+/* =====================================================
+   售出小丑
+   ===================================================== */
+function sellJoker(idx) {
+  const j=state.jokers[idx];
+  const p=Math.ceil((j.cost||2)/2);
+  state.coins+=p;
+  state.jokers.splice(idx,1);
+  addLog(`售出 ${j.icon}${j.name}，获得 ${p} 金币`);
+  refreshUI();
+}
+
+/* =====================================================
+   商店
+   ===================================================== */
+let shopPassedBlind=false;
+function openShop(passedBlind) {
+  shopPassedBlind=!!passedBlind;
+  const avail=JOKER_DB.filter(j=>!state.jokers.some(o=>o.id===j.id));
+  state.shopStock=[...avail].sort(()=>Math.random()-0.5).slice(0,4).map(j=>({...j,sold:false}));
+  document.getElementById('shop-modal').style.display='flex';
+  document.getElementById('shop-coins').textContent='🪙 '+state.coins;
+  renderShop();
+}
+function closeShop() {
+  document.getElementById('shop-modal').style.display='none';
+  if (shopPassedBlind) { advanceBlind(); shopPassedBlind=false; }
+}
+function advanceBlind() {
+  state.blindNum+=1;
+  state.blindTarget=Math.floor(state.blindTarget*1.8);
+  state.roundScore=0; state.playsLeft=4; state.discardsLeft=3; state.handsPlayed=0;
+  state.jokers.forEach(j=>{if(j.init)j.init(j);});
+  dealHand(8);
+  addLog(`<span class="info">进入第 ${state.blindNum} 盲注！目标 ${state.blindTarget.toLocaleString()} 分</span>`);
+  refreshUI();
+}
+function renderShop() {
+  const el=document.getElementById('shop-items');
+  el.innerHTML='';
+  state.shopStock.forEach((item,idx)=>{
+    const soldOut=item.sold||state.jokers.length>=5;
+    const div=document.createElement('div');
+    div.className='shop-item'+(soldOut?' sold-out':'');
+    div.style.animationDelay=(idx*0.08)+'s';
+    const badge=item.rarity==='rare'?`<span class="shop-badge badge-rare">⭐ 稀有</span>`:
+                item.rarity==='uncommon'?`<span class="shop-badge badge-uncommon">非普通</span>`:'';
+    const soldBadge=item.sold?`<span class="shop-badge badge-sold">已购买</span>`:
+                    state.jokers.length>=5?`<span class="shop-badge badge-sold">槽已满</span>`:'';
+    div.innerHTML=`
+      <div class="shop-item-icon">${item.icon}</div>
+      <div class="shop-item-name">${item.name}</div>
+      <div class="shop-item-desc">${item.desc}</div>
+      <div class="shop-item-footer">
+        <span class="shop-item-price">💰 ${item.cost}</span>
+        ${badge}${soldBadge}
+      </div>`;
+    if (!soldOut) div.addEventListener('click',()=>buyJoker(idx));
+    el.appendChild(div);
+  });
+}
+function buyJoker(idx) {
+  const item=state.shopStock[idx];
+  if (item.sold) return;
+  if (state.jokers.length>=5) { addLog('<span class="warn">小丑槽已满！</span>'); return; }
+  const canAfford=state.coins>=item.cost||state.jokers.some(j=>j.tag==='credit_card');
+  if (!canAfford) { addLog('<span class="warn">金币不足！</span>'); return; }
+  state.coins-=item.cost;
+  const joker={...item};
+  if (joker.init) joker.init(joker);
+  state.jokers.push(joker);
+  item.sold=true;
+  document.getElementById('shop-coins').textContent='🪙 '+state.coins;
+  addLog(`购买了 ${joker.icon}<span class="hi">${joker.name}</span>（花费 ${joker.cost} 金币）`);
+  renderShop();
+  refreshUI();
+}
+
+/* =====================================================
+   结局屏 & Confetti
+   ===================================================== */
+function showEndScreen() {
+  document.getElementById('end-title').textContent = state.roundScore>=state.blindTarget?'🎉 胜利！':'💀 失败';
+  document.getElementById('end-desc').textContent  = state.roundScore>=state.blindTarget
+    ?`通过第 ${state.blindNum} 盲注`:(`在第 ${state.blindNum} 盲注落败`);
+  document.getElementById('end-score').textContent = `${state.totalScore.toLocaleString()} 分`;
+  document.getElementById('end-screen').style.display='flex';
+  if (state.roundScore>=state.blindTarget) spawnConfetti();
+}
+function spawnConfetti() {
+  const colors=['#ffd700','#f97316','#ec4899','#8b5cf6','#22c55e','#3b82f6'];
+  for (let i=0;i<80;i++) {
+    setTimeout(()=>{
+      const el=document.createElement('div');
+      el.className='confetti';
+      el.style.cssText=`left:${Math.random()*100}vw;top:-10px;background:${colors[Math.floor(Math.random()*colors.length)]};
+        width:${6+Math.random()*8}px;height:${6+Math.random()*8}px;
+        border-radius:${Math.random()>0.5?'50%':'2px'};
+        animation-duration:${2+Math.random()*2}s;animation-delay:0s;`;
+      document.body.appendChild(el);
+      setTimeout(()=>el.remove(),4000);
+    }, i*40);
+  }
+}
+
+/* =====================================================
+   计分动画
+   ===================================================== */
+function showHandAnnounce(name, color) {
+  const el=document.createElement('div');
+  el.className='hand-announce';
+  el.textContent=name;
+  el.style.color=color;
+  el.style.textShadow=`0 0 40px ${color}cc, 0 4px 0 rgba(0,0,0,0.8)`;
+  document.body.appendChild(el);
+  setTimeout(()=>el.remove(),1500);
+}
+
+function animateScoreCalc(chips, mult, total) {
+  const overlay=document.getElementById('score-overlay');
+
+  /* 1) 筹码浮字 */
+  setTimeout(()=>{
+    const el=document.createElement('div');
+    el.className='chip-fly is-chips';
+    el.textContent=`+${chips} 筹码`;
+    el.style.cssText=`left:${25+Math.random()*20}%;top:45%;`;
+    overlay.appendChild(el);
+    setTimeout(()=>el.remove(),950);
+  },300);
+
+  /* 2) 倍率浮字 */
+  setTimeout(()=>{
+    const el=document.createElement('div');
+    el.className='chip-fly is-mult';
+    el.textContent=`×${mult} 倍率`;
+    el.style.cssText=`left:${50+Math.random()*15}%;top:45%;`;
+    overlay.appendChild(el);
+    setTimeout(()=>el.remove(),950);
+  },500);
+
+  /* 3) 总分大爆炸 */
+  setTimeout(()=>{
+    spawnScoreBurst(`+${total.toLocaleString()}`, total);
+    /* 数字滚动统计栏 */
+    countUpElement('round-score', state.roundScore - total, state.roundScore, 600);
+    countUpElement('total-score', state.totalScore - total, state.totalScore, 600);
+  }, 700);
+}
+
+function spawnScoreBurst(text, score) {
+  const overlay=document.getElementById('score-overlay');
+  const size=score>=10000?52:score>=1000?42:34;
+  const colors=score>=5000?['#ffd700','#fff','#f97316']:score>=1000?['#4ade80','#86efac']:['#c084fc','#e879f9'];
+  for (let i=0;i<(score>=5000?6:3);i++) {
+    const el=document.createElement('div');
+    el.className='score-burst';
+    const x=35+Math.random()*30;
+    const y=30+Math.random()*20;
+    el.style.cssText=`left:${x}%;top:${y}%;font-size:${size+Math.random()*10}px;color:${colors[i%colors.length]};`;
+    el.style.textShadow=`0 0 20px ${colors[i%colors.length]}`;
+    el.textContent=i===0?text:'✨';
+    const dur=0.8+Math.random()*0.6;
+    el.style.animation=`floatBurst ${dur}s cubic-bezier(0.2,0.8,0.4,1) forwards`;
+    el.style.animationDelay=(i*0.08)+'s';
+    overlay.appendChild(el);
+    setTimeout(()=>el.remove(),(dur+i*0.08+0.1)*1000);
+  }
+}
+
+/* 注入 floatBurst 关键帧 */
+const burst_style=document.createElement('style');
+burst_style.textContent=`@keyframes floatBurst {
+  0%   { opacity:1; transform:translateY(0) scale(0.5); }
+  30%  { opacity:1; transform:translateY(-30px) scale(1.2); }
+  100% { opacity:0; transform:translateY(-100px) scale(0.9); }
+}`;
+document.head.appendChild(burst_style);
+
+/* 数字滚动 */
+function countUpElement(id, from, to, dur) {
+  const el=document.getElementById(id);
+  if (!el) return;
+  const start=performance.now();
+  function step(now) {
+    const t=Math.min((now-start)/dur,1);
+    const ease=1-(1-t)*(1-t);
+    const val=Math.round(from+(to-from)*ease);
+    el.textContent=val.toLocaleString();
+    if (t<1) requestAnimationFrame(step);
+    else el.textContent=to.toLocaleString();
+  }
+  requestAnimationFrame(step);
+}
+
+/* =====================================================
+   日志
+   ===================================================== */
+function addLog(html) {
+  const log=document.getElementById('log');
+  const entry=document.createElement('div');
+  entry.className='log-entry';
+  entry.innerHTML=html;
+  log.insertBefore(entry,log.firstChild);
+  while(log.children.length>60) log.removeChild(log.lastChild);
+}
+
+/* =====================================================
+   启动（不自动开始游戏，等待用户点击开始界面）
+   ===================================================== */
+</script>
+</body>
+</html>
